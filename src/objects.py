@@ -11,8 +11,8 @@ VOICE_PRETTY_NAMES = {
     "s1": "Sop. 1",
 }
 VOICE_COLOURS = {
-    "a1": "#432e92",
-    "a2": "#234591",
+    "a1": "#391aaa",
+    "a2": "#63B7CC",
     "b": "#18812a",
     "s2": "#801b1b",
     "s1": "#bd491b",

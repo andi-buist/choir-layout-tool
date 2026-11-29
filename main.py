@@ -1,6 +1,7 @@
 from nicegui import ui
 import colour
 import numpy as np
+import re
 
 import logging
 from dataclasses import dataclass, asdict
@@ -181,6 +182,9 @@ class ChoirApp:
                 x, y = self.get_singer_xy(singer, idx)
                 colour = VOICE_COLOURS.get(singer.voice_part, "#9ca3af")
                 stroke_colour = voice_colours_deep.get(singer.voice_part, "#131416")
+
+                initials_text = "".join([s[:1] for s in re.sub('[(){}<>]', '', singer.name).split(" ")])
+
                 stroke = (
                     "#ffffff"
                     if singer == self.selected
@@ -192,7 +196,7 @@ class ChoirApp:
                     f'<circle cx="{x}" cy="{y}" r="16" fill="{colour}" stroke="{stroke}" stroke-width="{stroke_width}"/>'
                 )
                 elements.append(
-                    f'<text x="{x}" y="{y+4}" fill="#111" font-size="11" font-weight="bold" text-anchor="middle">{singer.name[:1]}</text>'
+                    f'<text x="{x}" y="{y+4}" fill="#111" font-size="11" font-weight="bold" text-anchor="middle">{initials_text}</text>' #to change to inits
                 )
                 if singer.needs_chair:
                     add_marker_icon("chair", x + 13, y - 13)
@@ -298,12 +302,14 @@ class ChoirApp:
 
         if uploader.singers is not None:
             self.singers = [Singer(**singer) for singer in uploader.singers]
+            _temp_places_empty = [s.place_id == None for s in self.singers]
+            if all(_temp_places_empty):
+                self._randomise_singer_places()
+            else:
+                logger.info("Found places assigned in import, skipping randomisation")
 
         if uploader.stage_layout is not None:
             self._apply_stage_layout(uploader.stage_layout)
-
-        if uploader.singers is not None:
-            self._randomise_singer_places()
 
     def _apply_stage_layout(
         self,
