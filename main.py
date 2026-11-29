@@ -23,6 +23,9 @@ from src.components.stage_edit import (
     stage_layout_to_csv,
 )
 
+SHOW_ICONS = True
+SHOW_LOCKS = True
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -188,7 +191,7 @@ class ChoirApp:
                 stroke = (
                     "#ffffff"
                     if singer == self.selected
-                    else ("#ef4444" if singer.locked else stroke_colour)
+                    else ("#ef4444" if singer.locked and SHOW_LOCKS else stroke_colour)
                 )
                 stroke_width = 3 if (singer == self.selected or singer.locked) else 1.5
 
@@ -198,12 +201,13 @@ class ChoirApp:
                 elements.append(
                     f'<text x="{x}" y="{y+4}" fill="#111" font-size="11" font-weight="bold" text-anchor="middle">{initials_text}</text>' #to change to inits
                 )
-                if singer.needs_chair:
-                    add_marker_icon("chair", x + 13, y - 13)
-                if singer.hearing_req:
-                    add_marker_icon("hearing_req", x + 15, y)
-                if singer.notes is not None and singer.notes != "":
-                    add_marker_icon("notes", x + 13, y + 13)
+                if SHOW_ICONS:
+                    if singer.needs_chair:
+                        add_marker_icon("chair", x + 13, y - 13)
+                    if singer.hearing_req:
+                        add_marker_icon("hearing_req", x + 15, y)
+                    if singer.notes is not None and singer.notes != "":
+                        add_marker_icon("notes", x + 13, y + 13)
 
         render_places()
         render_singers()
