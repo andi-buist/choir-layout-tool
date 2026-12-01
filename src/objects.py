@@ -42,6 +42,8 @@ VOICE_COLOURS = {
 NONE_COLOUR = "#6b7280"
 none_colour_subdued, none_colour_deep = colour_variants(NONE_COLOUR)
 
+PLACE_RADIUS = 14
+
 # build alternate colours from main colour register
 voice_colours_subdued = {}
 voice_colours_deep = {}
@@ -154,7 +156,7 @@ class StagePart:
                 voice_part, none_colour_subdued
             )
             elements.append(
-                f'<circle cx="{qx}" cy="{qy}" r="14" fill="{colour}"/>'
+                f'<circle cx="{qx}" cy="{qy}" r="{PLACE_RADIUS}" fill="{colour}"/>'
             )
 
         if show_guides:

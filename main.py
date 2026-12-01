@@ -137,7 +137,7 @@ class ChoirApp:
                 stroke_width = 3 if (singer == self.selected or singer.locked and self.show_locks) else 1.5
 
                 _elements.append(
-                    f'<circle cx="{x}" cy="{y}" r="16" fill="{colour}" stroke="{stroke}" stroke-width="{stroke_width}"/>'
+                    f'<circle cx="{x}" cy="{y}" r="{PLACE_RADIUS + 2}" fill="{colour}" stroke="{stroke}" stroke-width="{stroke_width}"/>'
                 )
                 _elements.append(
                     f'<text x="{x}" y="{y+4}" fill="#111" font-size="11" font-weight="bold" text-anchor="middle">{initials_text}</text>' #to change to inits
