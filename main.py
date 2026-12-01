@@ -213,16 +213,20 @@ class ChoirApp:
                 _elements.append(
                     f'<circle cx="{x}" cy="{y}" r="16" fill="{colour}" stroke="{stroke}" stroke-width="{stroke_width}"/>'
                 )
-                elements.append(
+                _elements.append(
                     f'<text x="{x}" y="{y+4}" fill="#111" font-size="11" font-weight="bold" text-anchor="middle">{initials_text}</text>' #to change to inits
                 )
                 if SHOW_ICONS:
                     if singer.needs_chair:
-                        add_marker_icon("chair", x + 13, y - 13)
+                        _elements.append(marker_icon("chair", x + 13, y - 13))
                     if singer.hearing_req:
-                        add_marker_icon("hearing_req", x + 15, y)
+                        _elements.append(marker_icon("hearing_req", x + 15, y))
                     if singer.notes is not None and singer.notes != "":
-                        add_marker_icon("notes", x + 13, y + 13)
+                        _elements.append(marker_icon("notes", x + 13, y + 13))
+
+            return _elements
+
+        elements = []
 
         elements += render_places()
         elements += render_singers()
