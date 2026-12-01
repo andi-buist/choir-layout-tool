@@ -73,6 +73,10 @@ class ChoirApp:
     def stage(self) -> Stage:
         return Stage(self.stage_parts)
 
+    def refresh(self):
+        self.stage_view.content = self.build_svg()
+        self.inspector.refresh()
+
     def randomise_singer_places(self):
         ui.notification("I think I broke this, soz. Will fix soooon 💖")
         #TODO: Fix this to:
@@ -323,10 +327,6 @@ class ChoirApp:
             self.download_singers_callback()
         else:
             self.download_stage_callback()
-
-    def refresh(self):
-        self.stage_view.content = self.build_svg()
-        self.inspector.refresh()
 
     def build_ui(self):
         ui.dark_mode().enable()

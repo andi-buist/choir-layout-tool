@@ -8,6 +8,7 @@ from copy import deepcopy
 from nicegui import ui
 
 from src.objects import *
+from src.components.stage_view import make_blank_png
 
 VOICE_PARTS: Tuple[Optional[str], ...] = ("a1", "a2", "b", "s2", "s1", None)
 VOICE_PART_WEIGHTS = {"a1": 1,
@@ -50,7 +51,7 @@ class StageEditor:
 
         self.dialog = None
         self.result: Optional[Stage] = None
-        self._refresh_content = None
+        self._refresh_content: list[ui.refreshable] = []
         self.auto_reweight = True
 
     @property
@@ -66,8 +67,9 @@ class StageEditor:
         return self.current_stage_part.places.shape[1]
 
     def _refresh(self) -> None:
-        if self._refresh_content is not None:
-            self._refresh_content.refresh()
+        if len(self._refresh_content) > 0:
+           for content in self._refresh_content:
+               content.refresh()
 
     def _add_row(self) -> None:
         if self.rows < MAX_ROWS:
@@ -133,9 +135,27 @@ class StageEditor:
         self._refresh()
 
     async def open_dialog(self) -> None:
+        self._refresh_content = []
+
         with ui.dialog() as self.dialog, ui.card().classes("w-4/5 h-[90vh] max-w-none"):
             @ui.refreshable
-            def editor_content():
+            def stage_layout_content():
+                def build_svg():
+                    return f'<text x="400" y="200" fill="#fff" font-size="11" text-anchor="middle">Hi</text>'
+                self.stage_layout_view = (
+                    ui.interactive_image(
+                        source=make_blank_png(800, 400),
+                        events=["pointerdown", "pointermove", "pointerup"],
+                        cross=False,
+                    )
+                    .props('draggable="false" ondragstart="return false;" style="width: full; height: auto;"')
+                    .classes("w-4/5 mx-auto bg-dark border border-gray-700 rounded-lg select-none")
+                    .on(type="pointer_move", throttle=0.2)
+                )
+                self.stage_layout_view.content = build_svg()
+
+            @ui.refreshable
+            def stage_part_editor_content():
                 with ui.row().classes("w-full items-center"):
                     ui.button("Add row", on_click=self._add_row).props(
                         "disable" if self.rows >= MAX_ROWS else ""
@@ -226,7 +246,18 @@ class StageEditor:
 
                     ui.button("Apply", on_click=apply_changes)
 
-            self._refresh_content = editor_content
-            editor_content()
+            # add refreshable content to the refresh method
+            self._refresh_content.append(stage_layout_content)
+            self._refresh_content.append(stage_part_editor_content)
+
+            with ui.tabs().classes("w-full") as tabs:
+                stage_layout_tab = ui.tab("Stage Layout", icon="open_with").classes("w-full")
+                stage_part_editor_tab = ui.tab("Stage Part Edit", icon="calendar_view_month").classes("w-full")
+
+            with ui.tab_panels(tabs, value=stage_layout_tab).classes("w-full"):
+                with ui.tab_panel(stage_layout_tab):
+                    stage_layout_content()
+                with ui.tab_panel(stage_part_editor_tab):
+                    stage_part_editor_content()
 
         self.dialog.open()
