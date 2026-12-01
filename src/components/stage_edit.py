@@ -3,24 +3,18 @@ import pandas as pd
 from functools import partial
 from io import StringIO
 from typing import List, Optional, Tuple
+from copy import deepcopy
 
 from nicegui import ui
 
-from src.objects import VOICE_PRETTY_NAMES, VOICE_COLOURS, NONE_COLOUR
+from src.objects import *
 
 VOICE_PARTS: Tuple[Optional[str], ...] = ("a1", "a2", "b", "s2", "s1", None)
-
-DEFAULT_ROWS = 9
-DEFAULT_COLUMNS = 17
-DEFAULT_MISSING_PLACES = ("H01", "H15", # Adding 2 front seats by default
-                          *[chr(ord("A") + i) + "16" for i in range(8)],
-                          *[chr(ord("A") + i) + "17" for i in range(8)]
-                          )
 VOICE_PART_WEIGHTS = {"a1": 1,
                       "a2": 1,
                       "b": 1,
                       "s2": 1,
-                      "s1": 2}
+                      "s1": 1}
 
 MAX_ROWS = 26
 
@@ -41,7 +35,7 @@ def get_default_voice_parts(columns: int) -> List[str]:
     return voice_parts
 
 
-def stage_layout_to_csv(assignments: np.ndarray) -> str:
+def stage_layout_to_json(assignments: np.ndarray) -> str:
     return pd.DataFrame(assignments[::-1, :]).to_csv(
         index=False,
         header=False,
@@ -49,39 +43,27 @@ def stage_layout_to_csv(assignments: np.ndarray) -> str:
         lineterminator="\n",
     )
 
-
-def stage_layout_from_csv(contents: str) -> np.ndarray:
-    frame = pd.read_csv(
-        StringIO(contents),
-        header=None,
-        dtype=str,
-        keep_default_na=False,
-    )
-    display_assignments = np.array([
-        [
-            None if value.strip().lower() in ("", "none") else value.strip().lower()
-            for value in row
-        ]
-        for row in frame.values.tolist()
-    ], dtype=object)
-    return display_assignments[::-1, :].copy()
-
-
 class StageEditor:
-    def __init__(self, assignments: np.ndarray):
-        self.assignments = assignments.copy()
+    def __init__(self, stage: Stage):
+        self.stage = deepcopy(stage)
+        self.stage_part_idx: int = 0
+
         self.dialog = None
-        self.result: Optional[np.ndarray] = None
+        self.result: Optional[Stage] = None
         self._refresh_content = None
         self.auto_reweight = True
 
     @property
+    def current_stage_part(self) -> StagePart:
+        return self.stage.parts[self.stage_part_idx]
+
+    @property
     def rows(self) -> int:
-        return self.assignments.shape[0]
+        return self.current_stage_part.places.shape[0]
 
     @property
     def columns(self) -> int:
-        return self.assignments.shape[1]
+        return self.current_stage_part.places.shape[1]
 
     def _refresh(self) -> None:
         if self._refresh_content is not None:
@@ -92,35 +74,35 @@ class StageEditor:
             if self.auto_reweight:
                 new_row = np.array(get_default_voice_parts(self.columns), dtype=object)
             else:
-                new_row = self.assignments[-1, :].copy()
-            self.assignments = np.vstack((self.assignments, new_row))
+                new_row = self.current_stage_part.places[-1, :].copy()
+            self.current_stage_part.places = np.vstack((self.current_stage_part.places, new_row))
             self._refresh()
 
     def _remove_row(self) -> None:
         if self.rows > 1:
-            self.assignments = np.delete(self.assignments, -1, axis=0)
+            self.current_stage_part.places = np.delete(self.current_stage_part.places, -1, axis=0)
             self._refresh()
 
     def _resize_columns(self, columns: int) -> None:
         if self.auto_reweight:
             preserved_columns = min(self.columns, columns)
             missing_rows, missing_columns = np.where(
-                np.equal(self.assignments[:, :preserved_columns], None)
+                np.equal(self.current_stage_part.places[:, :preserved_columns], None)
             )
             rebalanced_row = np.array(get_default_voice_parts(columns), dtype=object)
-            self.assignments = np.tile(rebalanced_row, (self.rows, 1))
-            self.assignments[missing_rows, missing_columns] = None
+            self.current_stage_part.places = np.tile(rebalanced_row, (self.rows, 1))
+            self.current_stage_part.places[missing_rows, missing_columns] = None
         elif columns == (self.columns + 1):
-            new_column = self.assignments[:, -1:].copy()
-            self.assignments = np.hstack((self.assignments, new_column))
+            new_column = self.current_stage_part.places[:, -1:].copy()
+            self.current_stage_part.places = np.hstack((self.current_stage_part.places, new_column))
         else:
-            self.assignments = np.delete(self.assignments, -1, axis=1)
+            self.current_stage_part.places = np.delete(self.current_stage_part.places, -1, axis=1)
 
         self._refresh()
 
     def _reset_weighting(self) -> None:
         default_row = np.array(get_default_voice_parts(self.columns), dtype=object)
-        self.assignments = np.tile(default_row, (self.rows, 1))
+        self.current_stage_part.places = np.tile(default_row, (self.rows, 1))
         self._refresh()
 
     def _add_column(self) -> None:
@@ -131,8 +113,8 @@ class StageEditor:
             self._resize_columns(self.columns - 1)
 
     def _cycle_assignment(self, row: int, column: int) -> None:
-        current = self.assignments[row][column]
-        self.assignments[row][column] = VOICE_PARTS[
+        current = self.current_stage_part.places[row][column]
+        self.current_stage_part.places[row][column] = VOICE_PARTS[
             (VOICE_PARTS.index(current) + 1) % len(VOICE_PARTS)
         ]
         self._refresh()
@@ -145,16 +127,16 @@ class StageEditor:
         if (row is None) == (column is None):
             raise ValueError("Specify exactly one row or column")
         if row is not None:
-            self.assignments[row, :] = None
+            self.current_stage_part.places[row, :] = None
         else:
-            self.assignments[:, column] = None
+            self.current_stage_part.places[:, column] = None
         self._refresh()
 
     async def open_dialog(self) -> None:
         with ui.dialog() as self.dialog, ui.card().classes("w-4/5 h-[90vh] max-w-none"):
             @ui.refreshable
             def editor_content():
-                with ui.row().classes("items-center"):
+                with ui.row().classes("w-full items-center"):
                     ui.button("Add row", on_click=self._add_row).props(
                         "disable" if self.rows >= MAX_ROWS else ""
                     )
@@ -167,11 +149,20 @@ class StageEditor:
                         "Remove column",
                         on_click=self._remove_column,
                     ).props("disable" if self.columns <= 1 else "")
+                    ui.select(
+                        label="Stage part to edit",
+                        options=dict(zip(range(len(self.stage.parts)), [p.name for p in self.stage.parts])),
+                        value=self.stage_part_idx,
+                        on_change=lambda e: (
+                            setattr(self, "stage_part_idx", e.value),
+                            self._refresh()
+                        )
+                        ).classes("w-1/5")
                     ui.checkbox(
                         "Reweight voice parts automatically?",
                         value=self.auto_reweight,
                         on_change=lambda e: setattr(self, "auto_reweight", e.value)
-                        )
+                        ).classes("ml-auto")
 
                 with ui.element("div").style(
                     "width: 100%; "
@@ -205,7 +196,7 @@ class StageEditor:
 
                     for display_row in range(self.rows):
                         row = self.rows - display_row - 1
-                        assignments = self.assignments[row]
+                        assignments = self.current_stage_part.places[row]
                         row_name = chr(ord("A") + display_row)
                         ui.button(
                             row_name,
@@ -230,7 +221,7 @@ class StageEditor:
                     ui.button("Cancel", on_click=self.dialog.close)
 
                     def apply_changes():
-                        self.result = self.assignments.copy()
+                        self.result = self.stage.parts
                         self.dialog.close()
 
                     ui.button("Apply", on_click=apply_changes)

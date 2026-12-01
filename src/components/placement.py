@@ -1,9 +1,9 @@
 import random
 from typing import List, Optional, Tuple
 
-from src.objects import Singer, Stage
+from src.objects import StagePlaceId, VoicePart, Singer, Stage
 
-StagePosition = Tuple[int, int, str]
+StagePosition = Tuple[StagePlaceId, int, int, VoicePart]
 
 
 def _choose_fallback_place(
@@ -19,12 +19,12 @@ def _choose_fallback_place(
     }
 
     def priority(position: StagePosition):
-        _, column, _ = position
+        _, _, column, _ = position
         block_distance = min(
             (abs(column - index) for index in own_block_indexes),
             default=abs(column - center_index),
         )
-        return block_distance, -abs(column - center_index), position[0]
+        return block_distance, -abs(column - center_index), position[1]
 
     best_priority = min(priority(place) for place in available_places)
     closest_places = [
@@ -39,7 +39,7 @@ def _order_places_by_side(
     stage: Stage,
 ) -> List[StagePosition]:
     places_by_position = {
-        (position[0], position[1]): position
+        (position[1], position[2]): position
         for position in available_places
     }
     center_index = (stage.columns - 1) / 2
@@ -84,29 +84,21 @@ def _order_places_by_side(
     return ordered_places
 
 
-def assign_singer_places(
+def randomise_singer_places(
     singers: List[Singer],
-    stage: Stage,
-    singers_to_assign: Optional[List[Singer]] = None,
+    stage: Stage
 ) -> None:
-    if singers_to_assign is None:
-        singers_to_assign = [singer for singer in singers if not singer.locked]
-    else:
-        singers_to_assign = singers_to_assign.copy()
+    singers_to_assign = [singer for singer in singers if not singer.locked]
 
     assigning_ids = {id(singer) for singer in singers_to_assign}
-    occupied_place_ids = {
+    locked_place_ids = {
         singer.place_id
         for singer in singers
         if id(singer) not in assigning_ids and singer.place_id is not None
     }
-    positions = [
-        (row, column, voice_part)
-        for _, row, column, voice_part in stage.iter_places()
-    ]
     available_places = [
-        position for position in positions
-        if stage.place_id(position[0], position[1]) not in occupied_place_ids
+        x for x in stage.iter_places()
+        if x[0] not in locked_place_ids
     ]
     matched_place_ids = set()
 
