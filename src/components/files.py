@@ -1,13 +1,11 @@
 from nicegui import ui
 from nicegui.events import UploadEventArguments
 
-from src.components.stage_edit import stage_layout_from_csv
-
 class FileUploader:
     def __init__(self):
         self.dialog = None
         self.singers = None
-        self.stage_layout = None
+        self.stage_parts = None
         self.confirmed = False
 
     async def open_dialog(self):
@@ -21,13 +19,13 @@ class FileUploader:
                 auto_upload=True,
             ).props('accept=".json"')
 
-            ui.label("Stage layout (.csv)")
+            ui.label("Stage layout (.json)")
             ui.upload(
                 multiple=False,
                 max_files=1,
                 on_upload=self.handle_stage_upload,
                 auto_upload=True,
-            ).props('accept=".csv"')
+            ).props('accept=".json"')
 
             with ui.row().classes("justify-end w-full"):
                 ui.button("Cancel", on_click=self.dialog.close)
@@ -54,5 +52,15 @@ class FileUploader:
         self.singers = singers
 
     async def handle_stage_upload(self, uploaded: UploadEventArguments):
-        contents = (await uploaded.file.read()).decode("utf-8-sig")
-        self.stage_layout = stage_layout_from_csv(contents)
+        self.stage_parts = None
+        try:
+            stage_parts = await uploaded.file.json()
+        except (UnicodeDecodeError, ValueError) as error:
+            ui.notify(f"Could not read stage JSON: {error}", type="negative")
+            return
+
+        if not isinstance(stage_parts, list) or any(not isinstance(stage_part, dict) for stage_part in stage_parts):
+            ui.notify("Singer JSON must contain a list of stage_part objects", type="negative")
+            return
+
+        self.stage_parts = stage_parts

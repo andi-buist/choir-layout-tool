@@ -33,11 +33,11 @@ VOICE_PRETTY_NAMES = {
     "s1": "Sop. 1",
 }
 VOICE_COLOURS = {
-    "a1": "#391aaa",
-    "a2": "#63B7CC",
-    "b": "#18812a",
-    "s2": "#801b1b",
-    "s1": "#bd491b"
+    "a1": "#E69F00",
+    "a2": "#56B4E9",
+    "b": "#F0E442",
+    "s2": "#009E73",
+    "s1": "#CC79A7"
 }
 NONE_COLOUR = "#6b7280"
 none_colour_subdued, none_colour_deep = colour_variants(NONE_COLOUR)
@@ -50,16 +50,13 @@ for k,v in VOICE_COLOURS.items():
     result = colour_variants(v)
     voice_colours_subdued[k], voice_colours_deep[k] = result
 
-class StagePlaceId(str):
-    pass
-
 VoicePart = Literal["a1", "a2", "b", "s2", "s1"]
 
 @dataclass
 class Singer:
     id: str
     name: str
-    voice_part: str
+    voice_part: VoicePart
 
     notes: str = None
 
@@ -73,6 +70,9 @@ class Singer:
     needs_chair: bool = False
     hearing_req: bool = False
 
+class StagePlaceId(str):
+    pass
+
 @dataclass
 class StagePart:
     name: str
@@ -81,7 +81,6 @@ class StagePart:
     location: tuple[float,float] = (0.0, 0.0)
     rotation: float = 0.0
     fill_order: int = 0
-    show_guides: bool = False
 
     @property
     def type(self) -> str:
@@ -100,15 +99,15 @@ class StagePart:
         return f"{self.name}/{row_letter}{str(column + 1).zfill(2)}"
 
     def iter_places(self) -> Iterator[Tuple[StagePlaceId, int, int, VoicePart]]:
-        for row, assignments in enumerate(self.places):
-            for column, voice_part in enumerate(assignments):
+        for r_idx, row in enumerate(self.places):
+            for c_idx, voice_part in enumerate(row):
                 if voice_part is not None:
-                    yield self.place_id(row, column), row, column, voice_part
+                    yield self.place_id(r_idx, c_idx), r_idx, c_idx, voice_part
 
     def get_geometry(self):
         raise "Base StagePart class has no geometry."
 
-    def scale_geometry(self, geometry: list[tuple[StagePlaceId, float, float, VoicePart]]):
+    def scale_geometry(self, geometry: list[tuple[StagePlaceId, float, float, VoicePart]], show_guides: bool = False):
         def rotate(p: tuple[float,float], theta: float, o: tuple[float, float] = (0,0)):
             return(
                 round(o[0] + math.cos(math.radians(theta)) * (p[0] - o[0]) - math.sin(math.radians(theta)) * (p[1] - o[1]), 1),
@@ -158,7 +157,7 @@ class StagePart:
                 f'<circle cx="{qx}" cy="{qy}" r="14" fill="{colour}"/>'
             )
 
-        if self.show_guides:
+        if show_guides:
             a = rotate((self.location[0] - self.size[0] / 2, self.location[1]), self.rotation, self.location)
             b = rotate((self.location[0] + self.size[0] / 2, self.location[1]), self.rotation, self.location)
             c = rotate((self.location[0], self.location[1] - self.size[1] / 2), self.rotation, self.location)
@@ -166,12 +165,13 @@ class StagePart:
 
             elements.append(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="white"/>')
             elements.append(f'<line x1="{c[0]}" y1="{c[1]}" x2="{d[0]}" y2="{d[1]}" stroke="white"/>')
+            elements.append(f'<text x="{d[0]}" y="{d[1] + 5}" fill="#fff" font-size="11" text-anchor="middle">{self.name}</text>')
 
         return elements, positions
             
-    def render(self):
+    def render(self, show_guides: bool = False):
         geometry = self.get_geometry()
-        elements, positions = self.scale_geometry(geometry)
+        elements, positions = self.scale_geometry(geometry, show_guides)
 
         output = (elements, positions)
         return output
@@ -186,15 +186,15 @@ class ArcStagePart(StagePart):
             half_angle = math.radians(self.angle / 2)
             place_geometry = []
 
-            for row, assignments in enumerate(self.places): # not iter_places, here, as we want all places for scaling logic
-                for column, voice_part in enumerate(assignments):
-                    current_place_id = self.place_id(row, column)
-                    current_radius = self.radius + row * row_depth
+            for r_idx, row in enumerate(self.places): # not iter_places, here, as we want all places for scaling logic
+                for c_idx, voice_part in enumerate(row):
+                    current_place_id = self.place_id(r_idx, c_idx)
+                    current_radius = self.radius + r_idx * row_depth
 
                     if self.columns > 1:
                         current_angle = (
                             -half_angle
-                            + (column / (self.columns - 1)) * 2 * half_angle
+                            + (c_idx / (self.columns - 1)) * 2 * half_angle
                         )
                     else:
                         current_angle = 0
@@ -217,12 +217,12 @@ class RectStagePart(StagePart):
             row_depth = self.size[1] / self.rows
             place_geometry = []
 
-            for row, assignments in enumerate(self.places): # not iter_places, here, as we want all places for scaling logic
-                for column, voice_part in enumerate(assignments):
-                    current_place_id = self.place_id(row, column)
+            for r_idx, row in enumerate(self.places): # not iter_places, here, as we want all places for scaling logic
+                for c_idx, voice_part in enumerate(row):
+                    current_place_id = self.place_id(r_idx, c_idx)
 
-                    current_x = column * col_width
-                    current_y = row * row_depth
+                    current_x = c_idx * col_width
+                    current_y = r_idx * row_depth
 
                     place_geometry.append(
                         (
@@ -241,7 +241,7 @@ class Stage:
 
     def iter_places(self) -> Iterator[Tuple[StagePlaceId, int, int, VoicePart]]:
         for part in self.parts:
-            for row, assignments in enumerate(part.places):
-                for column, voice_part in enumerate(assignments):
+            for r_idx, row in enumerate(part.places):
+                for c_idx, voice_part in enumerate(row):
                     if voice_part is not None:
-                        yield part.place_id(row, column), row, column, voice_part
+                        yield part.place_id(r_idx, c_idx), r_idx, c_idx, voice_part
