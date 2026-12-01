@@ -165,7 +165,7 @@ class StagePart:
 
             elements.append(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="white"/>')
             elements.append(f'<line x1="{c[0]}" y1="{c[1]}" x2="{d[0]}" y2="{d[1]}" stroke="white"/>')
-            elements.append(f'<text x="{d[0]}" y="{d[1] + 5}" fill="#fff" font-size="11" text-anchor="middle">{self.name}</text>')
+            elements.append(f'<text x="{d[0]}" y="{d[1] + 10}" fill="#fff" font-size="11" text-anchor="middle">{self.name}</text>')
 
         return elements, positions
             

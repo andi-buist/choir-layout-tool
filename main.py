@@ -278,7 +278,8 @@ class ChoirApp:
                     case _:
                         pass
             self.stage_parts = stage_parts
-            self.refresh()
+
+        self.refresh()
 
 
     def _apply_stage_layout(self, stage: List[StagePart]) -> None:
