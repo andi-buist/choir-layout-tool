@@ -1,6 +1,7 @@
 from nicegui import ui
 import colour
 import numpy as np
+import re
 
 import logging
 from dataclasses import dataclass, asdict
@@ -21,6 +22,9 @@ from src.components.stage_edit import (
     get_default_voice_parts,
     stage_layout_to_csv,
 )
+
+SHOW_ICONS = True
+SHOW_LOCKS = True
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -196,31 +200,29 @@ class ChoirApp:
                 x, y = self.get_singer_xy(singer, idx)
                 colour = VOICE_COLOURS.get(singer.voice_part, "#9ca3af")
                 stroke_colour = voice_colours_deep.get(singer.voice_part, "#131416")
+
+                initials_text = "".join([s[:1] for s in re.sub('[(){}<>]', '', singer.name).split(" ")])
+
                 stroke = (
                     "#ffffff"
                     if singer == self.selected
-                    else ("#ef4444" if singer.locked else stroke_colour)
+                    else ("#ef4444" if singer.locked and SHOW_LOCKS else stroke_colour)
                 )
                 stroke_width = 3 if (singer == self.selected or singer.locked) else 1.5
 
                 _elements.append(
                     f'<circle cx="{x}" cy="{y}" r="16" fill="{colour}" stroke="{stroke}" stroke-width="{stroke_width}"/>'
                 )
-                _elements.append(
-                    f'<text x="{x}" y="{y+4}" fill="#111" font-size="11" font-weight="bold" text-anchor="middle">{singer.name[:1]}</text>'
+                elements.append(
+                    f'<text x="{x}" y="{y+4}" fill="#111" font-size="11" font-weight="bold" text-anchor="middle">{initials_text}</text>' #to change to inits
                 )
-                if singer.needs_chair:
-                    _elements.append(marker_icon("chair", x + 13, y - 13))
-                if singer.hearing_req:
-                    _elements.append(marker_icon("hearing_req", x + 15, y))
-                if singer.notes is not None and singer.notes != "":
-                    _elements.append(marker_icon("notes", x + 13, y + 13))
-            return _elements
-
-        elements = []
-        elements.append(
-            f'<text x="{self.stage_w / 2}" y="{self.stage_h - 13}" fill="#9ca3af" font-size="26" font-weight="bold" text-anchor="middle">🎵</text>'
-        )
+                if SHOW_ICONS:
+                    if singer.needs_chair:
+                        add_marker_icon("chair", x + 13, y - 13)
+                    if singer.hearing_req:
+                        add_marker_icon("hearing_req", x + 15, y)
+                    if singer.notes is not None and singer.notes != "":
+                        add_marker_icon("notes", x + 13, y + 13)
 
         elements += render_places()
         elements += render_singers()
@@ -319,12 +321,14 @@ class ChoirApp:
 
         if uploader.singers is not None:
             self.singers = [Singer(**singer) for singer in uploader.singers]
+            _temp_places_empty = [s.place_id == None for s in self.singers]
+            if all(_temp_places_empty):
+                self._randomise_singer_places()
+            else:
+                logger.info("Found places assigned in import, skipping randomisation")
 
         if uploader.stage_layout is not None:
             self._apply_stage_layout(uploader.stage_layout)
-
-        if uploader.singers is not None:
-            self._randomise_singer_places()
 
     def _apply_stage_layout(
         self,
