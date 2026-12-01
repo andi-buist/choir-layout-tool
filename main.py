@@ -9,7 +9,7 @@ import json, math
 import time
 from pathlib import Path
 
-from src.objects import Singer, Stage, MARKER_ICONS, VOICE_PRETTY_NAMES, VOICE_COLOURS, voice_colours_deep, voice_colours_subdued, NONE_COLOUR, none_colour_deep, none_colour_subdued
+from src.objects import * 
 from src.components.files import FileUploader
 from src.components.stage_view import make_blank_png
 from src.components.placement import assign_singer_places
