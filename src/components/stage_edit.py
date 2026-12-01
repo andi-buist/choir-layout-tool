@@ -11,7 +11,7 @@ from src.objects import VOICE_PRETTY_NAMES, VOICE_COLOURS, NONE_COLOUR
 VOICE_PARTS: Tuple[Optional[str], ...] = ("a1", "a2", "b", "s2", "s1", None)
 
 DEFAULT_ROWS = 9
-DEFAULT_COLUMNS = 17
+DEFAULT_COLUMNS = 15
 DEFAULT_MISSING_PLACES = ("H01", "H15", # Adding 2 front seats by default
                           *[chr(ord("A") + i) + "16" for i in range(8)],
                           *[chr(ord("A") + i) + "17" for i in range(8)]
@@ -20,7 +20,7 @@ VOICE_PART_WEIGHTS = {"a1": 1,
                       "a2": 1,
                       "b": 1,
                       "s2": 1,
-                      "s1": 2}
+                      "s1": 1}
 
 MAX_ROWS = 26
 

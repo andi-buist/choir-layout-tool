@@ -10,14 +10,11 @@ import json, math
 import time
 from pathlib import Path
 
-from src.objects import Singer, Stage, MARKER_ICONS, VOICE_PRETTY_NAMES, VOICE_COLOURS, voice_colours_deep, voice_colours_subdued, NONE_COLOUR, none_colour_deep, none_colour_subdued
+from src.objects import *
 from src.components.files import FileUploader
 from src.components.stage_view import make_blank_png
 from src.components.placement import assign_singer_places
 from src.components.stage_edit import (
-    DEFAULT_COLUMNS,
-    DEFAULT_MISSING_PLACES,
-    DEFAULT_ROWS,
     StageEditor,
     get_default_voice_parts,
     stage_layout_to_csv,
@@ -29,11 +26,30 @@ SHOW_LOCKS = True
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+def _load_local_stage() -> List[StagePart]:
+    arc_matrix = np.tile(get_default_voice_parts(15), (9, 1))
+    arc_matrix[1, 0] = None
+    arc_matrix[1, -1] = None
+    return [
+        ArcStagePart("arc1", arc_matrix, (650, 330), (400, 185), radius = 2000, angle = 20),
+        RectStagePart("extra1", np.array([["s1", "s1"]]), (40, 40), (745, 367), rotation=15)
+    ]
+    # path = Path(__file__).resolve().parent / "data" / "stage.json"
+    # try:
+    #     with open(path, "r") as file:
+    #         stage_part_list = [ArcStagePart(**stage_part) for stage_part in json.load(file)]
+
+    #         logger.info(f"Local file loaded successfully, {len(stage_part_list)} stage parts loaded")
+    #         return stage_part_list
+    # except:
+    #     logger.warning("No local file, presuming in deployment")
+    #     return []
+
 def _load_local_singers() -> List[Singer]:
-    singers_path = Path(__file__).resolve().parent / "data" / "singers.json"
+    path = Path(__file__).resolve().parent / "data" / "singers.json"
     try:
-        with open(singers_path, "r") as singers_file:
-            singer_list = [Singer(**singer) for singer in json.load(singers_file)]
+        with open(path, "r") as file:
+            singer_list = [Singer(**singer) for singer in json.load(file)]
 
             logger.info(f"Local file loaded successfully, {len(singer_list)} singers loaded")
             return singer_list
@@ -44,35 +60,18 @@ def _load_local_singers() -> List[Singer]:
 class ChoirApp:
     def __init__(self):
         self.stage_w, self.stage_h = (800, 400)
-        self.place_positions: Dict[str, Tuple[float, float]] = {}
+        self.place_positions: Dict[StagePlaceId, Tuple[float, float]] = {}
 
-        self.stage = self._generate_stage(
-            DEFAULT_ROWS,
-            DEFAULT_COLUMNS,
-            list(DEFAULT_MISSING_PLACES),
-        )
+        self.stage_parts = _load_local_stage()
         self.singers = _load_local_singers()
+
         self.selected: Singer = None
         self.dragging: Optional[Singer] = None
         self.drag_pos = (0.0, 0.0)
 
-    def _generate_stage(
-        self,
-        rows: int,
-        columns: int,
-        missing_places: List[str],
-        voice_assignments: Optional[List[List[Optional[str]]]] = None,
-    ) -> Stage:
-        matrix = (
-            voice_assignments
-            if voice_assignments is not None
-            else [get_default_voice_parts(columns) for _ in range(rows)]
-        )
-        stage = Stage(np.array(matrix, dtype=object))
-        for place_id, row, column, _ in stage.iter_places():
-            if place_id in missing_places:
-                stage.matrix[row, column] = None
-        return stage
+    @property
+    def stage(self) -> Stage:
+        return Stage(self.stage_parts)
 
     def _randomise_singer_places(self):
         self._assign_singer_places()
@@ -109,80 +108,6 @@ class ChoirApp:
         return closest, closest_distance
 
     def build_svg(self) -> str:
-        def render_places():
-            STAGE_ANGLE = 30
-            STAGE_RADIUS = 2000
-            STAGE_PADDING = (20, 20, 20, 60)
-
-            padding_west, padding_north, padding_east, padding_south = STAGE_PADDING
-            available_width = max(
-                self.stage_w - padding_west - padding_east, 1
-            )
-            available_height = max(
-                self.stage_h - padding_north - padding_south, 1
-            )
-            row_depth = self.stage_h / max(self.stage.rows - 1, 1)
-            half_angle = math.radians(STAGE_ANGLE / 2)
-            place_geometry = []
-
-            _elements = []
-
-            ## centre lines
-            #_elements.append(f'<line x1="{self.stage_w / 2}" y1="0" x2="{self.stage_w / 2}" y2="{self.stage_h}" stroke="white"/>')
-            #_elements.append(f'<line x1="0" y1="{self.stage_h / 2}" x2="{self.stage_w}" y2="{self.stage_h / 2}" stroke="white"/>')
-
-            for row, assignments in enumerate(self.stage.matrix): # not iter_places, here, as we want all places for scaling logic
-                for column, voice_part in enumerate(assignments):
-                    place_id = self.stage.place_id(row, column)
-                    radius = STAGE_RADIUS + row * row_depth
-
-                    if self.stage.columns > 1:
-                        angle = (
-                            -half_angle
-                            + (column / (self.stage.columns - 1)) * 2 * half_angle
-                        )
-                    else:
-                        angle = 0
-
-                    place_geometry.append(
-                        (
-                            place_id,
-                            radius * math.sin(angle),
-                            -radius * math.cos(angle),
-                            voice_part,
-                        )
-                    )
-
-            positions = {}
-            if place_geometry:
-                min_x = min(x for _, x, _, _ in place_geometry)
-                max_x = max(x for _, x, _, _ in place_geometry)
-                min_y = min(y for _, _, y, _ in place_geometry)
-                max_y = max(y for _, _, y, _ in place_geometry)
-
-                horizontal_span = max(max_x - min_x, 1)
-                vertical_span = max(max_y - min_y, 1)
-                scale_x = available_width / horizontal_span
-                scale_y = available_height / vertical_span
-
-                for place_id, raw_x, raw_y, voice_part in place_geometry:
-                    if voice_part is None:
-                        continue
-
-                    x = round(padding_west + (raw_x - min_x) * scale_x, 1)
-                    y = round(padding_north + (raw_y - min_y) * scale_y, 1)
-                    positions[place_id] = (x, y)
-                    colour = voice_colours_subdued.get(
-                        voice_part, none_colour_subdued
-                    )
-                    _elements.append(
-                        f'<circle cx="{x}" cy="{y}" r="14" fill="{colour}"/>'
-                    )
-
-            self.place_positions = positions
-
-            return _elements
-
         def render_singers():
             def marker_icon(name: str, center_x: float, center_y: float):
                 colour, icon_name = MARKER_ICONS[name]
@@ -228,7 +153,13 @@ class ChoirApp:
 
         elements = []
 
-        elements += render_places()
+        for idx, stage_part in enumerate(self.stage_parts):
+            _elements, _positions = stage_part.render()
+            elements += _elements
+            if idx == 0:
+                self.place_positions = _positions
+            else:
+                self.place_positions = dict(self.place_positions, **_positions)
         elements += render_singers()
 
         return "".join(elements)
