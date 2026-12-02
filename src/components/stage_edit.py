@@ -1,14 +1,13 @@
+from nicegui import ui
 import numpy as np
 import pandas as pd
 from functools import partial
 from io import StringIO
 from typing import List, Optional, Tuple
 from copy import deepcopy
-
-from nicegui import ui
+import zlib, struct, base64
 
 from src.objects import *
-from src.components.stage_view import make_blank_png
 
 VOICE_PARTS: Tuple[Optional[str], ...] = ("a1", "a2", "b", "s2", "s1", None)
 VOICE_PART_WEIGHTS = {"a1": 1,
@@ -19,6 +18,26 @@ VOICE_PART_WEIGHTS = {"a1": 1,
 
 MAX_ROWS = 26
 
+def make_blank_png(width=800, height=550, colour=(0, 0, 0, 0)) -> str:
+    raw_row = b"\x00" + bytes(colour) * width
+    raw_data = raw_row * height
+
+    def chunk(tag, data):
+        return (
+            struct.pack("!I", len(data))
+            + tag
+            + data
+            + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack("!IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(raw_data))
+        + chunk(b"IEND", b"")
+    )
+    return "data:image/png;base64," + base64.b64encode(png).decode()
 
 def get_default_voice_parts(columns: int) -> List[str]:
     total_weight = sum(VOICE_PART_WEIGHTS.values())
@@ -34,7 +53,6 @@ def get_default_voice_parts(columns: int) -> List[str]:
                 break
 
     return voice_parts
-
 
 def stage_layout_to_json(assignments: np.ndarray) -> str:
     return pd.DataFrame(assignments[::-1, :]).to_csv(

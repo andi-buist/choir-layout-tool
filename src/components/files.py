@@ -1,5 +1,50 @@
+import logging
+
 from nicegui import ui
 from nicegui.events import UploadEventArguments
+import numpy as np
+from typing import List
+from pathlib import Path
+import json
+
+from src.objects import *
+from src.components.stage_edit import (
+    get_default_voice_parts
+)
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+def load_local_stage() -> List[StagePart]:
+    arc_matrix = np.tile(get_default_voice_parts(15), (9, 1))
+    arc_matrix[1, 0] = None
+    arc_matrix[1, -1] = None
+    return [
+        ArcStagePart("arc1", arc_matrix, (650, 330), (400, 185), radius = 2000, angle = 20),
+        RectStagePart("extra1", np.array([["s1", "s1"]]), (40, 40), (745, 367), rotation=15)
+    ]
+    # path = Path(__file__).resolve().parent / "data" / "stage.json"
+    # try:
+    #     with open(path, "r") as file:
+    #         stage_part_list = [ArcStagePart(**stage_part) for stage_part in json.load(file)]
+
+    #         logger.info(f"Local file loaded successfully, {len(stage_part_list)} stage parts loaded")
+    #         return stage_part_list
+    # except:
+    #     logger.warning("No local file, presuming in deployment")
+    #     return []
+
+def load_local_singers() -> List[Singer]:
+    path = Path(__file__).resolve().parent.parent.parent / "data" / "singers.json"
+    try:
+        with open(path, "r") as file:
+            singer_list = [Singer(**singer) for singer in json.load(file)]
+
+            logger.info(f"Local file loaded successfully, {len(singer_list)} singers loaded")
+            return singer_list
+    except:
+        logger.warning("No local file, presuming in deployment")
+        return []
 
 class FileUploader:
     def __init__(self):
